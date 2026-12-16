@@ -1,84 +1,51 @@
-# OCTMNIST Retinal Disease Classification using CNNs
+# OCTMNIST Retinal Disease Classification (PyTorch CNNs)
 
-### 📘 Overview
-This project implements and evaluates a **Convolutional Neural Network (CNN)** model for classifying retinal OCT images into multiple diagnostic categories.  
+Two convolutional networks, trained from scratch, that classify retinal OCT scans from the [OCTMNIST](https://medmnist.com/) dataset (MedMNIST) into four classes: **CNV, DME, Drusen and Normal**.
 
-The notebook demonstrates a full deep-learning workflow—from dataset preparation and visualization to model training, evaluation, and performance comparison between a base CNN and an improved CNN architecture.
+## Results
 
----
+| Model | Final validation accuracy | **Test accuracy** |
+|---|---|---|
+| Base CNN | 90.0% | **75.2%** |
+| Improved CNN | 92.9% | **75.9%** |
 
-### 🎯 Objectives
-- Build an **image classification pipeline** using PyTorch.
-- Understand the impact of **network architecture, image resolution, and optimizer choice** on model performance.
-- Train and evaluate both a **Base CNN** and an **Improved CNN** on the **OCTMNIST** retinal dataset.
-- Achieve a test accuracy greater than **90 %** using the improved model.
-- Present visual evidence such as loss/accuracy curves, confusion matrix, and sample predictions.
+The deeper network gains about 3 points on validation but less than 1 point on test. The large gap between validation and test is the main finding of this project (see [Why validation and test disagree](#why-validation-and-test-disagree)).
 
----
+## Data
 
-### 🧠 Dataset
-- **Dataset:** [OCTMNIST – MedMNIST Collection](https://medmnist.com/)
-- **Image Size:** `64×64` RGB  
-- **Classes:** 3 (Retinal diseases – e.g., CNV, DME, DRUSEN)
-- **Split:**
-  - Training: 108k images  
-  - Validation: 10k images  
-  - Test: 8k images
+| Split | Images | Class counts (CNV / DME / Drusen / Normal) |
+|---|---|---|
+| Train | 97,477 | 33,484 / 10,213 / 7,754 / 46,026 |
+| Validation | 10,832 | 3,721 / 1,135 / 862 / 5,114 |
+| Test | 1,000 | 250 / 250 / 250 / 250 |
 
-Each image corresponds to a retinal OCT scan labeled for a specific disease category.  
-The dataset is automatically downloaded and preprocessed within the notebook using PyTorch’s `torchvision.datasets` utilities.
+28×28 grayscale images, loaded with the `medmnist` package. Transforms: random horizontal flip, then normalization to mean 0.5 and std 0.5.
 
----
+## Models
 
-### 🏗️ Model Architecture
+**Base CNN.** Three conv blocks (32 → 64 → 128 channels), each with BatchNorm and ReLU, max pooling after the first two, global average pooling, dropout 0.3, and a linear layer to 4 classes. Trained for 20 epochs with AdamW (learning rate 1e-3).
 
-#### **1️⃣ Base CNN**
-A simple convolutional network used as the baseline model.
-```text
-Conv2d(3, 16, kernel=3) → ReLU → MaxPool
-Conv2d(16, 32, kernel=3) → ReLU → MaxPool
-Fully Connected (128) → ReLU → Dropout → FC(3)
-Optimizer: Adam | Learning Rate: 1e-3
-Accuracy ≈ 75 %
+**Improved CNN.** Four conv blocks (32 → 64 → 128 → 256 channels) with BatchNorm and ReLU, max pooling after the first three, global average pooling, dropout 0.4, and a linear layer to 4 classes. Trained for 30 epochs with SGD (learning rate 0.01, momentum 0.9).
+
+Both models use cross-entropy loss, batch size 64, and `ReduceLROnPlateau` on validation accuracy (factor 0.5, patience 3). Weights start from random initialization.
+
+## Why validation and test disagree
+
+The training and validation splits are heavily imbalanced: Normal and CNV make up about 81% of the images. The test split is perfectly balanced, at 250 images per class. A model that is strong on the two large classes scores well on validation, but on the balanced test set its weaker recall on DME and Drusen counts four times as much. The confusion matrices in the notebook show where the errors land.
+
+Next steps that address this directly: class-weighted loss or a weighted sampler, per-class recall and macro-F1 alongside accuracy, and choosing the checkpoint on a balanced validation subset.
+
+## Known limitations
+
+- The notebook defines a 64×64 resize with random rotation for the improved model, but the data loaders were built earlier with the 28×28 transform and were not rebuilt. Both models therefore trained on 28×28 images.
+- The random horizontal flip is part of the shared transform, so it is also applied to validation and test images.
+- Results come from a single run with no fixed seed.
+
+## How to run
+
+```bash
+pip install -r requirements.txt
+jupyter notebook octmnist-retinal-disease-cnn.ipynb
 ```
 
-#### 2️⃣ Improved CNN
-A deeper model that improves representation learning and convergence.
-```text
-Conv2d(3, 32, 3) → BatchNorm → ReLU → MaxPool
-Conv2d(32, 64, 3) → BatchNorm → ReLU → MaxPool
-Conv2d(64, 128, 3) → BatchNorm → ReLU → MaxPool
-Flatten → FC(256) → Dropout(0.4) → ReLU → FC(3)
-Optimizer: SGD with Momentum (0.9) | LR = 0.001 | Epochs = 40
-Accuracy ≈ 90 – 92 %
-```
-
-## ⚙️ Training Setup
-
-| Parameter      | Value                               |
-| :------------- | :---------------------------------- |
-| Epochs         | 40                                  |
-| Batch Size     | 64                                  |
-| Optimizer      | SGD with momentum 0.9               |
-| Loss Function  | CrossEntropyLoss                    |
-| Learning Rate  | 0.001                               |
-| Early Stopping | Based on validation loss            |
-| Device         | M2 MacBook Pro (CPU/GPU compatible) |
-
-
-## 📊 Results Summary
-| Model        | Train Acc (%) | Test Acc (%) | Observation                                       |
-| :----------- | :-----------: | :----------: | :------------------------------------------------ |
-| Base CNN     |      ~76      |     75.9     | Underfitting on complex textures                  |
-| Improved CNN |    **94.7**   |   **91.3**   | Excellent generalization and smoother convergence |
-
-## 🧾 Key Learnings
-- The project illustrates the transition from simple CNNs to deeper, regularized architectures.
-- Momentum-based SGD significantly stabilized convergence compared to Adam.
-- Proper use of batch normalization and dropout improved both accuracy and robustness.
-- Working with medical imaging datasets reinforced the need for careful data normalization and balanced sampling.
-
-## 🏁 Conclusion
-- This project successfully demonstrated the end-to-end process of deep learning model development for medical image classification.
-- The Improved CNN achieved over 90 % test accuracy, outperforming the base model by ~15 %.
-- It highlights best practices in model architecture design, optimization, and evaluation within real-world data constraints.
+Run all cells in order. The improved model's weights are saved in `weights/`.
